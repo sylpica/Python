@@ -146,13 +146,67 @@ function imagesHtml(images){ return (images || []).map((b, i) => `<img class="pl
 document.addEventListener('click', e => { const a = e.target.closest('[data-goto-mistake]'); if (a) { e.preventDefault(); __goMistake(a.dataset.gotoMistake); } });
 
 /* ---------- navigation ---------- */
+let currentView = 'studio';
+let selDetail = { lessons: null, reference: null, glossary: null, mistakes: null };
 function showView(name){
+  currentView = name;
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('.navbtn').forEach(b => { b.classList.toggle('active', b.dataset.view === name); b.setAttribute('aria-current', b.dataset.view === name ? 'page' : 'false'); });
   $('#searchResults').classList.add('hidden');
   if (name === 'progress') renderProgress();
   if (name === 'studio' && editor) setTimeout(() => editor.layout(), 0);
+  pushNav();
 }
+/* 画面単位でブラウザの戻る/進むに対応する（問題ごと・キー入力ごとには積まない）。
+   現在のエントリは replaceState で最新化し、演習セッションの状態も含めて popstate で復元する。
+   （参考: Google Cloud資格学習アプリの pushNav/navKey/navSnapshot） */
+let lastNavKey = null, restoringNav = false;
+function navKey(){
+  return [currentView,
+    currentView === 'quiz' ? qmode + ':' + quizPhase : '',
+    currentView === 'lessons' ? (selDetail.lessons || '') : '',
+    currentView === 'reference' ? (selDetail.reference || '') : '',
+    currentView === 'glossary' ? (selDetail.glossary || '') : '',
+    currentView === 'mistakes' ? (selDetail.mistakes || '') : ''].join('|');
+}
+function navSnapshot(){
+  return {
+    view: currentView, sel: { ...selDetail }, qmode,
+    quiz: (quizPhase === 'run' || quizPhase === 'result')
+      ? { kind: quizKind, phase: quizPhase, queue: quizQueue, results: quizResults, idx: quizIdx, right: quizRight, filter: resultFilter }
+      : null
+  };
+}
+function pushNav(){
+  if (restoringNav) return;
+  const k = navKey();
+  try {
+    if (lastNavKey === null) { lastNavKey = k; history.replaceState({ snap: navSnapshot() }, ''); return; }
+    if (k === lastNavKey) { history.replaceState({ snap: navSnapshot() }, ''); return; }
+    lastNavKey = k; history.pushState({ snap: navSnapshot() }, '');
+  } catch(e) {}
+}
+window.addEventListener('popstate', e => {
+  const snap = e.state && e.state.snap;
+  if (!snap) return;
+  restoringNav = true;
+  selDetail = { lessons: null, reference: null, glossary: null, mistakes: null, ...(snap.sel || {}) };
+  if (snap.view === 'quiz') {
+    if (snap.quiz) restoreQuizSession(snap);
+    else {
+      if (snap.qmode) setQmode(snap.qmode);
+      if (qmode === 'code' || qmode === 'bug') startQuiz();
+      else { quizPhase = 'setup'; renderQuizSetup(); }
+    }
+  }
+  showView(snap.view);
+  if (snap.view === 'lessons') { if (selDetail.lessons) selectLesson(selDetail.lessons); else $('#lessonDetail').innerHTML = '左からレッスンを選んでください。'; }
+  if (snap.view === 'reference') { if (selDetail.reference) selectRef(selDetail.reference); else $('#refDetail').innerHTML = '左から項目を選んでください。'; }
+  if (snap.view === 'glossary') { if (selDetail.glossary) selectTerm(selDetail.glossary); else $('#glossDetail').innerHTML = '左から用語を選んでください。'; }
+  if (snap.view === 'mistakes') { if (selDetail.mistakes) selectMistake(selDetail.mistakes); else $('#mistakeDetail').innerHTML = '左から項目を選んでください。'; }
+  lastNavKey = navKey();
+  restoringNav = false;
+});
 window.showView = showView;
 $('#mainNav').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) showView(b.dataset.view); });
 $('#themeToggle').addEventListener('click', () => {
@@ -171,7 +225,7 @@ window.__goTerm = id => { showView('glossary'); selectTerm(id); };
 window.__goLesson = id => { showView('lessons'); selectLesson(id); };
 window.__goMistake = id => { showView('mistakes'); selectMistake(id); };
 window.__goEnv = id => { showView('env'); const el = document.getElementById('env-' + id); if (el) { el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500); } };
-window.__goQuiz = id => { showView('quiz'); const z = QUIZZES.find(x => x.id === id); if (!z) return; setQmode('choice'); quizQueue = [withShuffledOptions(z)]; quizIdx = 0; quizRight = 0; showChoice(); };
+window.__goQuiz = id => { showView('quiz'); const z = QUIZZES.find(x => x.id === id); if (!z) return; setQmode('choice'); beginSession('single', [z]); };
 /* コード説明パネル（lib/sim-ui.js）との連携口：今のファイルの内容・行ジャンプ・用語一覧 */
 let simHlDecor = []; // コード説明から跳んだ行のハイライト（次の選択か編集まで保持）
 window.__simHooks = {
@@ -666,7 +720,7 @@ $('#lessonFilter').addEventListener('input', renderLessonList);
 function relatedQuizzes(lessonId){ return QUIZZES.filter(z => z.lesson === lessonId); }
 function reveal(id){ if (matchMedia('(max-width:900px)').matches) { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start' }); } }
 function selectLesson(id){
-  const l = lessonById[id]; if (!l) return; renderLessonList(); setTimeout(() => reveal('lessonDetail'), 0);
+  const l = lessonById[id]; if (!l) return; selDetail.lessons = id; renderLessonList(); setTimeout(() => reveal('lessonDetail'), 0);
   const qs = relatedQuizzes(id);
   $('#lessonDetail').innerHTML = `<h2>${esc(l.title)}</h2><div class="kv">${esc(l.level)}・${esc(l.category)}</div>
     <p><b>学習目標:</b> ${esc(l.goal)}</p>
@@ -678,6 +732,7 @@ function selectLesson(id){
     <p>⚠ <b>よくある間違い:</b> ${esc(l.pitfalls)}</p>
     <div>${termChips(l.terms)} ${refChips(l.refs)}</div>
     ${qs.length ? `<p><b>このレッスンの確認問題（${qs.length}問）</b></p><div class="toolbar"><button data-lesson-quiz="${l.id}">▶ 確認問題を解く</button></div>` : ''}`;
+  pushNav();
 }
 const normOut = s => String(s ?? '').replace(/\r\n/g, '\n').split('\n').map(x => x.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 $('#lessonDetail').addEventListener('click', async e => {
@@ -690,11 +745,19 @@ $('#lessonDetail').addEventListener('click', async e => {
   }
   if (st) { const l = lessonById[st.dataset.lessonStudio]; openInStudio('lesson_' + l.id.replace(/\W/g, '_') + '.py', l.code); }
   if (dn) { const id = dn.dataset.lessonDone; progress.lessonsDone = progress.lessonsDone.includes(id) ? progress.lessonsDone.filter(x => x !== id) : [...progress.lessonsDone, id]; saveProgress(); selectLesson(id); }
-  if (qz) { showView('quiz'); setQmode('choice'); quizQueue = shuffled(relatedQuizzes(qz.dataset.lessonQuiz)).map(withShuffledOptions); quizIdx = 0; quizRight = 0; showChoice(); }
+  if (qz) { showView('quiz'); setQmode('choice'); beginSession('lesson', relatedQuizzes(qz.dataset.lessonQuiz)); }
 });
 
 /* ================= Quiz ================= */
 let qmode = 'choice', quizQueue = [], quizIdx = 0, quizRight = 0, optShuffle = store.get('optShuffle', true);
+let quizPhase = 'setup';   // 'setup' | 'run' | 'result' | 'list'（コーディング/バグ修正の課題一覧）
+let quizKind = 'choice';   // セッションの出題元: 'choice' | 'fill' | 'review' | 'bookmark' | 'lesson' | 'single'
+let quizResults = [];      // セッション内の結果 [{pick, ok} | null]（未回答は null）
+let quizPool = [];         // 直近セッションの出題元プール（結果画面の「もう一度解く」用）
+let quizCount = 10;        // 直近セッションの出題数
+let resultFilter = 'all';  // 結果画面の絞り込み: all | ok | ng | un | bm
+let qShuffle = store.get('qShuffle', true);  // 問題シャッフル（既定ON、スタートのたびに引き直し）
+const QUIZ_SESSION_KEY = 'quizSession';
 function shuffled(arr){ const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function withShuffledOptions(z){
   if (!optShuffle) return z;
@@ -703,47 +766,158 @@ function withShuffledOptions(z){
 }
 const qkey = z => z.question != null ? 'quiz:' + z.id : 'fill:' + z.id;
 function bmButton(key){ const on = progress.bookmarks.includes(key); return `<button data-bmkey="${esc(key)}" aria-pressed="${on}">${on ? '★ ブックマーク中' : '☆ ブックマーク'}</button>`; }
-function recordQuiz(key, ok){ progress.history.push({ t: new Date().toISOString(), key, ok }); if (progress.history.length > 2000) progress.history = progress.history.slice(-2000); if (!ok && !progress.wrong.includes(key)) progress.wrong.push(key); if (ok) progress.wrong = progress.wrong.filter(x => x !== key); saveProgress(); }
+/* 間違いの記憶ルール: 一度間違えた問題は、解き直して正解しても復習リスト（wrong）から消えない。
+   リストから消えるのは学習状況の「データ初期化」のときだけ。 */
+function recordQuiz(key, ok){ progress.history.push({ t: new Date().toISOString(), key, ok }); if (progress.history.length > 2000) progress.history = progress.history.slice(-2000); if (!ok && !progress.wrong.includes(key)) progress.wrong.push(key); saveProgress(); }
 function labelOf(key){
   const [kind, ...rest] = key.split(':'); const id = rest.join(':');
   if (kind === 'quiz') { const z = QUIZZES.find(x => x.id === id); return z ? '四択: ' + z.question.slice(0, 36) + (z.code ? '（' + z.code.split('\n')[0].slice(0, 24) + '）' : '') : key; }
   if (kind === 'fill') { const z = FILLS.find(x => x.id === id); return z ? '穴埋め: ' + z.q : key; }
   if (kind === 'code') { const c = CODING.find(x => x.id === id); return c ? 'コーディング: ' + c.title : key; }
   if (kind === 'bug') { const c = BUGS.find(x => x.id === id); return c ? 'バグ修正: ' + c.title : key; }
+  if (kind === 'term') { const g = GLOSSARY.find(x => x.id === id); return g ? '用語: ' + g.ja : key; }
   return key;
 }
 function setQmode(m){ qmode = m; $$('.qmode').forEach(x => { x.classList.toggle('active', x.dataset.qmode === m); x.setAttribute('aria-pressed', x.dataset.qmode === m); }); }
 function startQuiz(){
+  // コーディング/バグ修正は従来どおり課題一覧（セッション対象外）。四択/穴埋めは設定画面へ。
   const area = $('#quizArea'); $('#quizScore').textContent = '';
-  if (qmode === 'choice') { quizQueue = shuffled(QUIZZES).slice(0, 10).map(withShuffledOptions); quizIdx = 0; quizRight = 0; showChoice(); }
-  else if (qmode === 'fill') { quizQueue = shuffled(FILLS).map(withShuffledOptions); quizIdx = 0; quizRight = 0; showChoice(); }
-  else if (qmode === 'code') area.innerHTML = CODING.map(c => `<button class="item" onclick="__codeTask('${c.id}')"><b>${esc(c.title)}</b> ${progress.wrong.includes('code:' + c.id) ? '<span class="badge hot">要復習</span>' : ''}<div class="meta">${esc(c.desc)}</div></button>`).join('');
-  else area.innerHTML = BUGS.map(c => `<button class="item" onclick="__bugTask('${c.id}')"><b>${esc(c.title)}</b> ${progress.wrong.includes('bug:' + c.id) ? '<span class="badge hot">要復習</span>' : ''}<div class="meta">バグを直して実行してください</div></button>`).join('');
+  if (qmode === 'code') { quizPhase = 'list'; area.innerHTML = CODING.map(c => `<button class="item" onclick="__codeTask('${c.id}')"><b>${esc(c.title)}</b> ${progress.wrong.includes('code:' + c.id) ? '<span class="badge hot">要復習</span>' : ''}<div class="meta">${esc(c.desc)}</div></button>`).join(''); pushNav(); }
+  else if (qmode === 'bug') { quizPhase = 'list'; area.innerHTML = BUGS.map(c => `<button class="item" onclick="__bugTask('${c.id}')"><b>${esc(c.title)}</b> ${progress.wrong.includes('bug:' + c.id) ? '<span class="badge hot">要復習</span>' : ''}<div class="meta">バグを直して実行してください</div></button>`).join(''); pushNav(); }
+  else renderQuizSetup();
 }
-function showChoice(){
+/* ----- セッション（設定→実行→結果）。記録は消さず、スタートした回はまっさらな状態で提示する ----- */
+function savedQuizSession(){ return store.get(QUIZ_SESSION_KEY, null); }
+function saveQuizSession(){
+  if (quizPhase !== 'run') return;
+  store.set(QUIZ_SESSION_KEY, { mode: qmode, kind: quizKind, queue: quizQueue, results: quizResults, idx: quizIdx, right: quizRight });
+}
+function clearQuizSession(){ store.set(QUIZ_SESSION_KEY, null); }
+function renderQuizSetup(){
+  quizPhase = 'setup';
+  const isChoice = qmode === 'choice';
+  const pool = isChoice ? QUIZZES.length : FILLS.length;
+  const sv = savedQuizSession();
+  const resumeHtml = (sv && sv.mode === qmode)
+    ? `<div class="explain">中断中のセッションがあります（${sv.results.filter(Boolean).length} / ${sv.queue.length} 問解答済み）。<div class="toolbar" style="margin-top:6px"><button class="primary" data-qact="resume">再開する</button><button data-qact="discard">破棄する</button></div></div>`
+    : '';
+  $('#quizScore').textContent = '';
+  $('#quizArea').innerHTML = `<div class="explain"><b>${isChoice ? '四択' : '穴埋め'}の設定</b>
+    <p>出題数: ${isChoice ? `<select id="qCount"><option value="10">10問</option><option value="20">20問</option><option value="all">全${pool}問</option></select>` : `全${pool}問`}</p>
+    <p><label><input type="checkbox" id="qShuffleTgl" ${qShuffle ? 'checked' : ''}> 問題シャッフル（スタートのたびに並び替えます）</label></p>
+    <p class="kv">スタートした回は全問題をまっさらな状態で解き直せます（過去の記録は消えません）。間違えた問題は、正解しても復習リストから消えません（消去は学習状況の「データ初期化」からのみ）。</p>
+    <div class="toolbar"><button class="primary" data-qact="start">スタート</button></div></div>
+    ${resumeHtml}`;
+  const tgl = $('#qShuffleTgl');
+  if (tgl) tgl.addEventListener('change', () => { qShuffle = tgl.checked; store.set('qShuffle', qShuffle); });
+  pushNav();
+}
+function startSession(kind){
+  if (kind === 'review') {
+    const qs = [...QUIZZES.filter(z => progress.wrong.includes('quiz:' + z.id)), ...FILLS.filter(z => progress.wrong.includes('fill:' + z.id))];
+    if (!qs.length) {
+      const others = progress.wrong.filter(k => /^(code|bug):/.test(k));
+      $('#quizArea').innerHTML = `<div class="explain">${others.length ? '四択・穴埋めの復習対象はありません。未合格のコーディング／バグ修正: ' + others.map(k => esc(labelOf(k))).join('、') : '復習対象はありません。'}</div>`;
+      return;
+    }
+    setQmode('choice'); beginSession('review', qs); return;
+  }
+  if (kind === 'bookmark') {
+    const marked = [...QUIZZES.filter(z => progress.bookmarks.includes('quiz:' + z.id)), ...FILLS.filter(z => progress.bookmarks.includes('fill:' + z.id))];
+    if (!marked.length) { $('#quizArea').innerHTML = '<div class="explain">ブックマークした四択・穴埋め問題がまだありません。問題の ☆ から追加できます。</div>'; return; }
+    setQmode('choice'); beginSession('bookmark', marked); return;
+  }
+  if (qmode === 'fill') { beginSession('fill', [...FILLS]); return; }
+  const sel = $('#qCount'); quizCount = sel ? (sel.value === 'all' ? Infinity : Number(sel.value)) : 10;
+  beginSession('choice', [...QUIZZES], quizCount);
+}
+function beginSession(kind, items, count = Infinity){
+  quizKind = kind; quizPool = items; quizCount = count;
+  const ordered = qShuffle ? shuffled(items) : [...items];
+  quizQueue = ordered.slice(0, count).map(withShuffledOptions);
+  quizResults = new Array(quizQueue.length).fill(null);
+  quizIdx = 0; quizRight = 0; resultFilter = 'all'; quizPhase = 'run';
+  saveQuizSession();
+  renderQuizCurrent();
+}
+function restoreQuizSession(snap){
+  setQmode(snap.qmode);
+  quizKind = snap.quiz.kind; quizQueue = snap.quiz.queue; quizResults = snap.quiz.results;
+  quizIdx = snap.quiz.idx; quizRight = snap.quiz.right; resultFilter = snap.quiz.filter || 'all';
+  quizPool = snap.quiz.queue; quizCount = snap.quiz.queue.length; quizPhase = snap.quiz.phase;
+  if (quizPhase === 'result') renderQuizResult(); else renderQuizCurrent();
+}
+function sessionBarHtml(){
+  return `<div class="toolbar" style="margin-top:10px"><button data-qact="suspend">中断する</button><button data-qact="finish">終了する</button><span class="status">中断すると設定画面から再開できます</span></div>`;
+}
+function renderQuizCurrent(){
   const z = quizQueue[quizIdx];
-  if (!z) { $('#quizArea').innerHTML = `<div class="explain">終了: ${quizRight} / ${quizQueue.length} 正解</div><div class="toolbar"><button class="primary" onclick="__restartQuiz()">もう一度</button>${progress.wrong.length ? '<button onclick="__reviewWrong()">間違えた問題を復習</button>' : ''}</div>`; $('#quizScore').textContent = ''; return; }
+  if (!z) { quizPhase = 'result'; renderQuizResult(); return; }
+  const r = quizResults[quizIdx];
   $('#quizScore').textContent = `問題 ${quizIdx + 1} / ${quizQueue.length} ・ 正解 ${quizRight}`;
   const isFill = z.question == null;
   $('#quizArea').innerHTML = `<p>${isFill ? '<span class="badge">穴埋め</span>' : `<span class="badge">${esc(z.category)}</span><span class="badge">${esc(z.level)}</span>`} ${bmButton(qkey(z))}</p>
   ${isFill ? `<p><b>空欄 ___ に入るものを選んでください</b></p><pre class="code">${esc(z.q)}</pre>` : `<p><b>${esc(z.question)}</b></p>${z.code ? `<pre class="code">${esc(z.code)}</pre>` : ''}`}
-  <div role="group" aria-label="選択肢">${z.options.map((o, i) => `<button class="opt" data-opt="${i}"><span class="optno">${'ABCD'[i]}</span> ${esc(o)}</button>`).join('')}</div><div id="qExplain" aria-live="polite"></div>`;
+  <div role="group" aria-label="選択肢">${z.options.map((o, i) => { let cls = 'opt'; if (r) { if (i === z.answer) cls += ' correct'; else if (i === r.pick) cls += ' wrong'; } return `<button class="${cls}" data-opt="${i}"${r ? ' disabled' : ''}><span class="optno">${'ABCD'[i]}</span> ${esc(o)}</button>`; }).join('')}</div><div id="qExplain" aria-live="polite"></div>${sessionBarHtml()}`;
+  if (r) showVerdict(z, r);
+  pushNav();
+}
+function showVerdict(z, r){
+  const ok = r.ok;
+  const lessonBtn = (!ok && z.lesson && lessonById[z.lesson]) ? `<button onclick="__goLesson('${z.lesson}')">📖 関連レッスン「${esc(lessonById[z.lesson].title)}」で復習</button> ` : '';
+  const tryBtn = z.code ? `<button data-try-code="1">Studioで試す</button> ` : '';
+  const allDone = quizResults.filter(Boolean).length >= quizQueue.length;
+  $('#qExplain').innerHTML = `<div class="explain">${ok ? '✅ 正解' : '❌ 不正解（正解は ' + 'ABCD'[z.answer] + '）'}<br>${esc(z.explanation || z.explain)}</div><div class="toolbar">${lessonBtn}${tryBtn}${quizIdx > 0 ? '<button data-qact="prev">前の問題</button>' : ''}${quizIdx < quizQueue.length - 1 ? '<button class="primary" id="qNext" data-qact="next">次の問題</button>' : ''}${allDone ? '<button class="primary" data-qact="result">結果を見る</button>' : ''}</div>`;
+  const nx = $('#qNext'); if (nx) nx.focus();
+}
+function renderQuizResult(){
+  quizPhase = 'result';
+  const total = quizQueue.length, answered = quizResults.filter(Boolean).length;
+  const counts = { all: total, ok: 0, ng: 0, un: 0, bm: 0 };
+  quizQueue.forEach((z, i) => { const r = quizResults[i]; if (!r) counts.un++; else if (r.ok) counts.ok++; else counts.ng++; if (progress.bookmarks.includes(qkey(z))) counts.bm++; });
+  $('#quizScore').textContent = `結果: ${quizRight} / ${total} 正解`;
+  const chip = (f, label) => `<button class="chip" data-qfilter="${f}"${resultFilter === f ? ' style="background:var(--acc);color:#fff"' : ''}>${label}（${counts[f]}）</button>`;
+  const rows = quizQueue.map((z, i) => ({ z, r: quizResults[i], i })).filter(({ z, r }) =>
+    resultFilter === 'all' || (resultFilter === 'ok' && r && r.ok) || (resultFilter === 'ng' && r && !r.ok) || (resultFilter === 'un' && !r) || (resultFilter === 'bm' && progress.bookmarks.includes(qkey(z))));
+  $('#quizArea').innerHTML = `<div class="explain"><b>結果</b>: ${quizRight} / ${total} 正解（解答 ${answered} 問・未回答 ${counts.un} 問）</div>
+    <div class="toolbar" style="margin-top:8px">${chip('all', 'すべて')}${chip('ok', '正解')}${chip('ng', '不正解')}${chip('un', '未回答')}${chip('bm', 'ブックマーク')}</div>
+    ${rows.map(({ z, r, i }) => `<div class="item" data-qreview="${i}">${r ? (r.ok ? '<span class="badge ok">正解</span>' : '<span class="badge hot">不正解</span>') : '<span class="badge">未回答</span>'}${progress.bookmarks.includes(qkey(z)) ? '<span class="badge">★</span>' : ''}<b>${esc(z.question || z.q)}</b><div class="meta">${r ? (r.ok ? '正解です' : 'あなたの回答: ' + esc(z.options[r.pick]) + '／正解: ' + esc(z.options[z.answer])) : '正解: ' + esc(z.options[z.answer])}</div></div>`).join('') || '<p class="kv">該当する問題はありません。</p>'}
+    <div class="toolbar"><button data-qact="again">もう一度解く</button><button data-qact="setup">設定画面に戻る</button></div>`;
+  pushNav();
+}
+function handleQuizAction(act){
+  if (act === 'start') startSession(qmode);
+  else if (act === 'resume') { const sv = savedQuizSession(); if (sv) { setQmode(sv.mode); quizKind = sv.kind; quizQueue = sv.queue; quizResults = sv.results; quizIdx = sv.idx; quizRight = sv.right; quizPool = sv.queue; quizCount = sv.queue.length; quizPhase = 'run'; renderQuizCurrent(); } }
+  else if (act === 'discard') { clearQuizSession(); renderQuizSetup(); }
+  else if (act === 'suspend') { saveQuizSession(); quizPhase = 'setup'; renderQuizSetup(); }
+  else if (act === 'finish' || act === 'result') { clearQuizSession(); quizPhase = 'result'; renderQuizResult(); }
+  else if (act === 'prev') { if (quizIdx > 0) { quizIdx--; saveQuizSession(); renderQuizCurrent(); } }
+  else if (act === 'next') { if (quizIdx < quizQueue.length - 1) { quizIdx++; saveQuizSession(); renderQuizCurrent(); } }
+  else if (act === 'setup') { quizPhase = 'setup'; if (qmode === 'code' || qmode === 'bug') startQuiz(); else renderQuizSetup(); }
+  else if (act === 'again') beginSession(quizKind, quizPool, quizCount);
 }
 window.__restartQuiz = () => startQuiz();
 $('#quizArea').addEventListener('click', e => {
   const bk = e.target.closest('[data-bmkey]');
   if (bk) { toggleBookmark(bk.dataset.bmkey); const on = progress.bookmarks.includes(bk.dataset.bmkey); bk.textContent = on ? '★ ブックマーク中' : '☆ ブックマーク'; bk.setAttribute('aria-pressed', on); return; }
+  const act = e.target.closest('[data-qact]');
+  if (act) { handleQuizAction(act.dataset.qact); return; }
+  const flt = e.target.closest('[data-qfilter]');
+  if (flt) { resultFilter = flt.dataset.qfilter; renderQuizResult(); return; }
+  const rev = e.target.closest('[data-qreview]');
+  if (rev) { quizIdx = Number(rev.dataset.qreview); quizPhase = 'run'; renderQuizCurrent(); return; }
   const b = e.target.closest('[data-opt]'); if (!b || b.disabled) return;
-  const z = quizQueue[quizIdx]; const pick = Number(b.dataset.opt); const ok = pick === z.answer;
+  if (quizPhase !== 'run') return;
+  const z = quizQueue[quizIdx]; if (!z || quizResults[quizIdx]) return;
+  const pick = Number(b.dataset.opt); const ok = pick === z.answer;
+  quizResults[quizIdx] = { pick, ok };
   if (ok) quizRight++;
   recordQuiz(qkey(z), ok);
+  saveQuizSession();
   $('#quizScore').textContent = `問題 ${quizIdx + 1} / ${quizQueue.length} ・ 正解 ${quizRight}`; // 回答直後に正解数を反映する（次の問題へ進むまで古い数が残らないように）
   $$('#quizArea .opt').forEach((o, i) => { o.disabled = true; if (i === z.answer) o.classList.add('correct'); else if (i === pick) o.classList.add('wrong'); });
-  const lessonBtn = (!ok && z.lesson && lessonById[z.lesson]) ? `<button onclick="__goLesson('${z.lesson}')">📖 関連レッスン「${esc(lessonById[z.lesson].title)}」で復習</button> ` : '';
-  const tryBtn = z.code ? `<button data-try-code="1">Studioで試す</button> ` : '';
-  $('#qExplain').innerHTML = `<div class="explain">${ok ? '✅ 正解' : '❌ 不正解（正解は ' + 'ABCD'[z.answer] + '）'}<br>${esc(z.explanation || z.explain)}</div><div class="toolbar">${lessonBtn}${tryBtn}<button class="primary" id="qNext">次の問題</button></div>`;
-  $('#qNext').addEventListener('click', () => { quizIdx++; showChoice(); const o = $('#quizArea .opt'); if (o) o.focus(); });
-  $('#qNext').focus();
+  showVerdict(z, quizResults[quizIdx]);
+  pushNav();
 });
 $('#quizArea').addEventListener('click', e => { if (e.target.closest('[data-try-code]')) { const z = quizQueue[quizIdx]; openInStudio('quiz_' + z.id + '.py', z.code + '\n'); } });
 window.__codeTask = id => {
@@ -781,17 +955,8 @@ $('#optShuffleBtn').addEventListener('click', () => {
   $('#optShuffleBtn').textContent = '選択肢シャッフル: ' + (optShuffle ? 'ON' : 'OFF'); $('#optShuffleBtn').setAttribute('aria-pressed', optShuffle);
   if (qmode === 'choice' || qmode === 'fill') startQuiz();
 });
-$('#bookmarkQuizBtn').addEventListener('click', () => {
-  const marked = [...QUIZZES.filter(z => progress.bookmarks.includes('quiz:' + z.id)), ...FILLS.filter(z => progress.bookmarks.includes('fill:' + z.id))];
-  if (!marked.length) { $('#quizArea').innerHTML = '<div class="explain">ブックマークした四択・穴埋め問題がまだありません。問題の ☆ から追加できます。</div>'; return; }
-  setQmode('choice'); quizQueue = shuffled(marked).map(withShuffledOptions); quizIdx = 0; quizRight = 0; showChoice();
-});
-window.__reviewWrong = () => {
-  const qs = [...QUIZZES.filter(z => progress.wrong.includes('quiz:' + z.id)), ...FILLS.filter(z => progress.wrong.includes('fill:' + z.id))];
-  const others = progress.wrong.filter(k => /^(code|bug):/.test(k));
-  if (!qs.length) { $('#quizArea').innerHTML = `<div class="explain">${others.length ? '四択・穴埋めの復習対象はありません。未合格のコーディング／バグ修正: ' + others.map(k => esc(labelOf(k))).join('、') : '復習対象はありません。'}</div>`; return; }
-  setQmode('choice'); quizQueue = qs.map(withShuffledOptions); quizIdx = 0; quizRight = 0; showChoice();
-};
+$('#bookmarkQuizBtn').addEventListener('click', () => startSession('bookmark'));
+window.__reviewWrong = () => startSession('review');
 $('#reviewWrongBtn').addEventListener('click', () => __reviewWrong());
 
 /* ================= Reference ================= */
@@ -804,7 +969,7 @@ function renderRefList(){
 $('#refSearch').addEventListener('input', renderRefList);
 $('#refSort').addEventListener('change', renderRefList);
 function selectRef(id){
-  const r = refById[id]; if (!r) return; renderRefList(); setTimeout(() => reveal('refDetail'), 0);
+  const r = refById[id]; if (!r) return; selDetail.reference = id; renderRefList(); setTimeout(() => reveal('refDetail'), 0);
   $('#refDetail').innerHTML = `<h2>${esc(r.name)}</h2><div class="kv">${esc(r.category)}・重要度 ${esc(r.importance)}・${esc(r.level)}</div>
   <p>${esc(r.summary)}</p><h3>構文</h3><pre>${esc(r.syntax)}</pre>
   <p><b>引数:</b> ${esc(r.args)}<br><b>戻り値:</b> ${esc(r.returns)}</p>
@@ -814,6 +979,7 @@ function selectRef(id){
   <p>⚠ <b>よくある間違い・注意:</b> ${esc(r.pitfalls)}</p>
   <div>${refChips(r.related)} ${r.lesson && lessonById[r.lesson] ? `<button class="chip" onclick="__goLesson('${r.lesson}')">関連レッスン</button>` : ''}</div>
   <p class="kv">公式: <a href="${esc(r.doc || 'https://docs.python.org/ja/3.12/')}" target="_blank" rel="noopener">${r.doc ? 'このページの公式ドキュメント' : 'Python公式ドキュメント'}</a></p>`;
+  pushNav();
 }
 $('#refDetail').addEventListener('click', async e => {
   const run = e.target.closest('[data-ref-run]'); const st = e.target.closest('[data-ref-studio]');
@@ -824,22 +990,32 @@ $('#refDetail').addEventListener('click', async e => {
 /* ================= Glossary ================= */
 function renderGlossList(){
   const q = ($('#glossSearch').value || '').toLowerCase(); const sort = $('#glossSort').value;
-  let list = GLOSSARY.filter(g => !q || (g.ja + g.en + g.def).toLowerCase().includes(q));
+  const onlyBm = $('#glossFilter') && $('#glossFilter').value === 'bm';
+  let list = GLOSSARY.filter(g => (!q || (g.ja + g.en + g.def).toLowerCase().includes(q)) && (!onlyBm || progress.bookmarks.includes('term:' + g.id)));
   list.sort((a, b) => sort === 'name' ? a.ja.localeCompare(b.ja, 'ja') : (IMP[a.importance] - IMP[b.importance]) || a.ja.localeCompare(b.ja, 'ja'));
-  $('#glossList').innerHTML = list.map(g => `<button class="item" onclick="__goTerm('${g.id}')"><b>${esc(g.ja)}</b> <span class="badge ${g.importance === '最重要' ? 'hot' : ''}">${esc(g.importance)}</span><div class="meta">${esc(g.en)}・${esc(g.def)}</div></button>`).join('');
+  $('#glossList').innerHTML = list.map(g => `<button class="item" onclick="__goTerm('${g.id}')"><b>${esc(g.ja)}</b> <span class="badge ${g.importance === '最重要' ? 'hot' : ''}">${esc(g.importance)}</span>${progress.bookmarks.includes('term:' + g.id) ? '<span class="badge">★</span>' : ''}<div class="meta">${esc(g.en)}・${esc(g.def)}</div></button>`).join('');
 }
 $('#glossSearch').addEventListener('input', renderGlossList);
 $('#glossSort').addEventListener('change', renderGlossList);
+$('#glossFilter') && $('#glossFilter').addEventListener('change', renderGlossList);
 function selectTerm(id){
-  const g = termById[id]; if (!g) return; renderGlossList(); setTimeout(() => reveal('glossDetail'), 0);
+  const g = termById[id]; if (!g) return; selDetail.glossary = id; renderGlossList(); setTimeout(() => reveal('glossDetail'), 0);
   const lessons = LESSONS.filter(l => (l.terms || []).includes(id));
   $('#glossDetail').innerHTML = `<h2>${esc(g.ja)} <span class="kv">${esc(g.en)}</span></h2><div class="kv">重要度 ${esc(g.importance)}</div>
+  <div class="toolbar">${bmButton('term:' + g.id)}</div>
   <p><b>定義:</b> ${esc(g.def)}</p><p><b>やさしく言うと:</b> ${esc(g.easy)}</p>
   ${g.example ? `<h3>例</h3><pre>${esc(g.example)}</pre>` : ''}
   <p>⚠ <b>よくある誤解:</b> ${esc(g.misconception)}</p>
   <div>${termChips(g.related)}</div>
   ${lessons.length ? `<p><b>この用語が出てくるレッスン:</b> ${lessons.map(l => `<button class="chip" onclick="__goLesson('${l.id}')">${esc(l.title)}</button>`).join('')}</p>` : ''}`;
+  pushNav();
 }
+
+$('#glossDetail').addEventListener('click', e => {
+  const bk = e.target.closest('[data-bmkey]'); if (!bk) return;
+  toggleBookmark(bk.dataset.bmkey);
+  if (selDetail.glossary) selectTerm(selDetail.glossary); else renderGlossList();
+});
 
 /* ================= Mistakes ================= */
 function renderMistakeList(){
@@ -849,13 +1025,14 @@ function renderMistakeList(){
 }
 $('#mistakeSearch').addEventListener('input', renderMistakeList);
 function selectMistake(id){
-  const m = MISTAKES.find(x => x.id === id); if (!m) return; renderMistakeList(); setTimeout(() => reveal('mistakeDetail'), 0);
+  const m = MISTAKES.find(x => x.id === id); if (!m) return; selDetail.mistakes = id; renderMistakeList(); setTimeout(() => reveal('mistakeDetail'), 0);
   $('#mistakeDetail').innerHTML = `<h2>${esc(m.title)}</h2>
   <h3>誤ったコード</h3><pre>${esc(m.bad)}</pre>
   <p><b>起きる現象:</b> ${esc(m.phenomenon)}</p><p><b>原因:</b> ${esc(m.cause)}</p>
   <h3>正しいコード</h3><pre>${esc(m.good)}</pre>
   <div class="toolbar"><button data-mistake-try="${m.id}">Studioで修正を試す</button></div>
   <div>${termChips(m.related)}</div>`;
+  pushNav();
 }
 $('#mistakeDetail').addEventListener('click', e => {
   const b = e.target.closest('[data-mistake-try]'); if (!b) return;
@@ -875,9 +1052,10 @@ function toggleBookmark(k){ progress.bookmarks = progress.bookmarks.includes(k) 
 function openKey(k){
   const [kind, ...rest] = k.split(':'); const id = rest.join(':');
   if (kind === 'quiz') __goQuiz(id);
-  else if (kind === 'fill') { const z = FILLS.find(x => x.id === id); if (z) { showView('quiz'); setQmode('fill'); quizQueue = [withShuffledOptions(z)]; quizIdx = 0; quizRight = 0; showChoice(); } }
+  else if (kind === 'fill') { const z = FILLS.find(x => x.id === id); if (z) { showView('quiz'); setQmode('fill'); beginSession('single', [z]); } }
   else if (kind === 'code') { showView('quiz'); setQmode('code'); __codeTask(id); }
   else if (kind === 'bug') { showView('quiz'); setQmode('bug'); __bugTask(id); }
+  else if (kind === 'term') __goTerm(id);
 }
 window.__openKey = openKey;
 // stored keys are data, never code: they are read from a data attribute, not interpolated into JS
@@ -902,7 +1080,7 @@ $('#restoreBtn') && $('#restoreBtn').addEventListener('click', () => {
 $('#exportBtn').addEventListener('click', () => {
   syncCurrent();
   const data = { app: 'python-studio', schema: SCHEMA, exportedAt: new Date().toISOString(), files, currentFile, progress, notebook: nbCells, notebookMeta: nbMeta,
-    settings: { theme: store.get('theme', ''), optShuffle, fontSize: store.get('fontSize', 14) } };
+    settings: { theme: store.get('theme', ''), optShuffle, qShuffle, fontSize: store.get('fontSize', 14) } };
   downloadBlob('python-studio-backup-' + new Date().toISOString().slice(0, 10) + '.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
 });
 $('#importData').addEventListener('change', async e => {
@@ -919,7 +1097,7 @@ $('#importData').addEventListener('change', async e => {
     if (nf) { files = nf; currentFile = d.currentFile && nf[d.currentFile] != null ? d.currentFile : Object.keys(files)[0]; }
     if (d.progress) progress = normalizeProgress(d.progress, QUIZZES);
     if (d.notebook) { nbCells = normalizeNotebook(d.notebook); nbMeta = d.notebookMeta || null; }
-    if (d.settings) { if (typeof d.settings.optShuffle === 'boolean') { optShuffle = d.settings.optShuffle; store.set('optShuffle', optShuffle); } if (d.settings.theme) store.set('theme', d.settings.theme); if (d.settings.fontSize) store.set('fontSize', d.settings.fontSize); }
+    if (d.settings) { if (typeof d.settings.optShuffle === 'boolean') { optShuffle = d.settings.optShuffle; store.set('optShuffle', optShuffle); } if (typeof d.settings.qShuffle === 'boolean') { qShuffle = d.settings.qShuffle; store.set('qShuffle', qShuffle); } if (d.settings.theme) store.set('theme', d.settings.theme); if (d.settings.fontSize) store.set('fontSize', d.settings.fontSize); }
     const saved = [saveFiles(), saveProgress(), saveNotebook()].every(Boolean); setEditorValue(displayText(currentFile)); updateReadOnly(); renderTabs(); renderNotebook(); renderProgress(); renderLessonList();
     if (saved) banner('バックアップを読み込みました。', 'ok'); else banner('バックアップを画面には読み込みましたが、端末に保存できませんでした（保存容量不足）。再読み込みすると失われます。', 'error');
   } catch(err){ alert('読み込みに失敗しました: ' + err.message); }
