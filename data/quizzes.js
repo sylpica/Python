@@ -5,6 +5,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "基礎文法",
   "level": "入門",
+  "lv": 1,
   "question": "次のコードの出力はどれですか？",
   "code": "print(7 // 2)",
   "options": [
@@ -22,6 +23,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "データ型",
   "level": "入門",
+  "lv": 1,
   "question": "type(\"3\") が返す型はどれですか？",
   "options": [
    "int",
@@ -38,6 +40,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "入門",
+  "lv": 1,
   "question": "次のコードの出力はどれですか？",
   "code": "print(\"ab\" * 3)",
   "options": [
@@ -55,6 +58,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "リスト",
   "level": "入門",
+  "lv": 2,
   "question": "次のコード実行後の nums の内容はどれですか？",
   "code": "nums = [1, 2]\nnums.append(3)",
   "options": [
@@ -72,6 +76,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "基礎文法",
   "level": "入門",
+  "lv": 1,
   "question": "次のコードの出力はどれですか？",
   "code": "print(7 % 3)",
   "options": [
@@ -89,6 +94,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "データ型",
   "level": "入門",
+  "lv": 1,
   "question": "bool(\"\") の結果はどれですか？",
   "options": [
    "True",
@@ -105,6 +111,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "エラー",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードで発生する例外はどれですか？",
   "code": "d = {\"a\": 1}\nprint(d[\"b\"])",
   "options": [
@@ -122,6 +129,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "print(\"Python\"[1:3])",
   "options": [
@@ -139,6 +147,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "制御構文",
   "level": "入門",
+  "lv": 1,
   "question": "list(range(3)) の結果はどれですか？",
   "options": [
    "[0, 1, 2]",
@@ -155,6 +164,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "入門",
+  "lv": 1,
   "question": "len(\"あいう\") の結果はどれですか？",
   "options": [
    "6",
@@ -171,6 +181,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "制御構文",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "x = 5\nif x > 3:\n    print(\"大\")\nelse:\n    print(\"小\")",
   "options": [
@@ -188,6 +199,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "データ型",
   "level": "基礎",
+  "lv": 1,
   "question": "次のうちミュータブル（変更可能）な型はどれですか？",
   "options": [
    "tuple",
@@ -204,6 +216,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "エラー",
   "level": "基礎",
+  "lv": 2,
   "question": "int(\"abc\") を実行したときに発生する例外はどれですか？",
   "options": [
    "KeyError",
@@ -220,6 +233,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "エラー",
   "level": "入門",
+  "lv": 2,
   "question": "\"年齢: \" + 20 がエラーになる理由として正しいものはどれですか？",
   "options": [
    "数値は文字列に変換できないから",
@@ -236,6 +250,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "関数",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "def f():\n    pass\nprint(f())",
   "options": [
@@ -253,6 +268,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "関数",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "def add(a, b=10):\n    return a + b\nprint(add(5))",
   "options": [
@@ -270,6 +286,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "内包表記",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "print([x * 2 for x in range(3)])",
   "options": [
@@ -287,6 +304,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "辞書と集合",
   "level": "入門",
+  "lv": 1,
   "question": "len({1, 1, 2, 3}) の結果はどれですか？",
   "options": [
    "4",
@@ -303,6 +321,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "辞書と集合",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコード実行後の d の内容はどれですか？",
   "code": "d = {\"a\": 1}\nd[\"a\"] = 5\nd[\"b\"] = 2",
   "options": [
@@ -320,6 +339,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "制御構文",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "total = 0\nfor i in range(1, 4):\n    total += i\nprint(total)",
   "options": [
@@ -337,6 +357,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "制御構文",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "n = 3\nwhile n > 0:\n    print(n, end=\"\")\n    n -= 1",
   "options": [
@@ -354,6 +375,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "例外",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "try:\n    print(1 / 0)\nexcept ZeroDivisionError:\n    print(\"ゼロ除算\")",
   "options": [
@@ -371,6 +393,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "基礎文法",
   "level": "基礎",
+  "lv": 2,
   "question": "a = [1, 2]、b = [1, 2] のとき a == b の結果はどれですか？",
   "options": [
    "False",
@@ -387,6 +410,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "データ型",
   "level": "基礎",
+  "lv": 3,
   "question": "0.1 + 0.2 == 0.3 の結果が False になり得る主な理由はどれですか？",
   "options": [
    "浮動小数点数の近似表現による誤差",
@@ -403,6 +427,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "オブジェクト指向",
   "level": "中級",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "class P:\n    def __init__(self, x):\n        self.x = x\nprint(P(7).x)",
   "options": [
@@ -420,6 +445,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "オブジェクト指向",
   "level": "中級",
+  "lv": 3,
   "question": "次のコードの出力はどれですか？",
   "code": "class A:\n    def greet(self):\n        return \"A\"\nclass B(A):\n    def greet(self):\n        return \"B\"\nprint(B().greet())",
   "options": [
@@ -437,6 +463,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "イテレータ",
   "level": "中級",
+  "lv": 3,
   "question": "次のコードの出力はどれですか？",
   "code": "def gen():\n    yield 10\n    yield 20\ng = gen()\nprint(next(g))",
   "options": [
@@ -454,6 +481,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "モジュール",
   "level": "入門",
+  "lv": 2,
   "question": "import math のあと math.sqrt(9) の結果はどれですか？",
   "options": [
    "3",
@@ -470,6 +498,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "基礎",
+  "lv": 1,
   "question": "\"abc\".upper() の結果はどれですか？",
   "options": [
    "\"abc\"",
@@ -486,6 +515,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "基礎",
+  "lv": 1,
   "question": "次のコードの出力はどれですか？",
   "code": "print(\"-\".join([\"a\", \"b\", \"c\"]))",
   "options": [
@@ -503,6 +533,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "基礎",
+  "lv": 1,
   "question": "\"a,b,c\".split(\",\") の結果はどれですか？",
   "options": [
    "\"abc\"",
@@ -519,6 +550,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "リスト",
   "level": "基礎",
+  "lv": 2,
   "question": "sorted([3, 1, 2]) と、元のリストに対する sort() の違いとして正しいものはどれですか？",
   "options": [
    "sorted は新しいリストを返し、sort は元のリスト自体を変更する",
@@ -535,6 +567,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "関数",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "def greet(name, msg=\"hi\"):\n    return f\"{msg} {name}\"\nprint(greet(msg=\"yo\", name=\"ken\"))",
   "options": [
@@ -552,6 +585,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "関数",
   "level": "中級",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "def total(*args):\n    return sum(args)\nprint(total(1, 2, 3, 4))",
   "options": [
@@ -569,6 +603,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "関数",
   "level": "中級",
+  "lv": 2,
   "question": "関数の中で代入した変数について、正しい説明はどれですか？",
   "options": [
    "常に関数外と共有される",
@@ -585,6 +620,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "制御構文",
   "level": "上級",
+  "lv": 2,
   "question": "with文を使う主な利点はどれですか？",
   "options": [
    "処理が必ず高速になる",
@@ -601,6 +637,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "型",
   "level": "中級",
+  "lv": 2,
   "question": "型ヒントについて正しい説明はどれですか？",
   "options": [
    "型と違う値を渡すと必ず実行時エラーになる",
@@ -617,6 +654,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "非同期",
   "level": "上級",
+  "lv": 2,
   "question": "async def で定義した関数を呼び出したとき、得られるものはどれですか？",
   "options": [
    "関数の戻り値そのもの",
@@ -633,6 +671,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "基礎文法",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "first, *rest = [1, 2, 3]\nprint(rest)",
   "options": [
@@ -650,6 +689,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "入門",
+  "lv": 1,
   "question": "次のコードの出力はどれですか？",
   "code": "x = 3\nprint(f\"{x}個\")",
   "options": [
@@ -667,6 +707,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "リスト",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "print([10, 20, 30, 40, 50][1:4])",
   "options": [
@@ -684,6 +725,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "文字列",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "pi = 3.14159\nprint(f\"{pi:.2f}\")",
   "options": [
@@ -701,6 +743,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "辞書と集合",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "d = {\"a\": 1}\nprint(d.get(\"b\", 0))",
   "options": [
@@ -718,6 +761,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "リスト",
   "level": "基礎",
+  "lv": 3,
   "question": "次のコードの出力はどれですか？",
   "code": "a = [1, 2]\nb = a\nb.append(3)\nprint(a)",
   "options": [
@@ -735,6 +779,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "関数",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "def f():\n    x = 1\nprint(f())",
   "options": [
@@ -752,6 +797,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "辞書と集合",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "print(sorted({1, 2, 3} & {2, 3, 4}))",
   "options": [
@@ -769,6 +815,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "リスト",
   "level": "基礎",
+  "lv": 3,
   "question": "次のコードの出力はどれですか？",
   "code": "nums = [3, 1, 2]\nresult = nums.sort()\nprint(result, nums)",
   "options": [
@@ -786,6 +833,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "例外",
   "level": "中級",
+  "lv": 3,
   "question": "次のコードの出力はどれですか？",
   "code": "try:\n    v = 10 // 2\nexcept ZeroDivisionError:\n    print(\"err\")\nelse:\n    print(v)",
   "options": [
@@ -803,6 +851,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "基礎文法",
   "level": "入門",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "x, y = 1, 2\nx, y = y, x\nprint(x, y)",
   "options": [
@@ -820,6 +869,7 @@ export const QUIZZES = [
   "type": "choice",
   "category": "制御構文",
   "level": "基礎",
+  "lv": 2,
   "question": "次のコードの出力はどれですか？",
   "code": "print(list(enumerate([\"a\", \"b\"], start=1)))",
   "options": [
@@ -845,6 +895,7 @@ export const FILLS = [
    "length"
   ],
   "answer": 1,
+  "lv": 1,
   "lesson": "lists",
   "explain": "要素数は組み込み関数 len() で求めます。count は「特定の値の個数」を数えるメソッド、size/length は Python の組み込みにはありません。"
  },
@@ -858,6 +909,7 @@ export const FILLS = [
    "fetch"
   ],
   "answer": 2,
+  "lv": 1,
   "lesson": "dict-operations",
   "explain": "dict.get はキーが無ければ None（または第2引数の既定値）を返します。"
  },
@@ -871,6 +923,7 @@ export const FILLS = [
    "range"
   ],
   "answer": 3,
+  "lv": 1,
   "lesson": "loops",
   "explain": "range(5) は 0,1,2,3,4 を順に生成します。"
  },
@@ -884,6 +937,7 @@ export const FILLS = [
    "parse"
   ],
   "answer": 0,
+  "lv": 1,
   "lesson": "string-methods",
   "explain": "str.split は区切り文字で分割してリストを返します。"
  },
@@ -897,6 +951,7 @@ export const FILLS = [
    "error"
   ],
   "answer": 1,
+  "lv": 1,
   "lesson": "exceptions",
   "explain": "Python の例外捕捉は except です。catch は Java や JavaScript などの書き方です。"
  },
@@ -910,6 +965,7 @@ export const FILLS = [
    "with"
   ],
   "answer": 3,
+  "lv": 1,
   "lesson": "context-manager",
   "explain": "with 文で開くと、ブロックを抜けたとき（例外時も含む）に自動で閉じられます。using は C# の書き方です。"
  }

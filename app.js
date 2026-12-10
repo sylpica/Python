@@ -757,7 +757,20 @@ let quizPool = [];         // 直近セッションの出題元プール（結�
 let quizCount = 10;        // 直近セッションの出題数
 let resultFilter = 'all';  // 結果画面の絞り込み: all | ok | ng | un | bm
 let qShuffle = store.get('qShuffle', true);  // 問題シャッフル（既定ON、スタートのたびに引き直し）
-const QUIZ_SESSION_KEY = 'quizSession';
+let quizLevels = store.get('qLevels', [1, 2, 3]);   // N3: 難易度フィルタ（複数選択・和集合。通常スタートの四択/穴埋めのみ）
+let quizOrder = store.get('qOrder', 'shuffle');     // N3: 出題順 'shuffle' | 'easy' | 'hard'（易しい順/難しい順では同レベル内をシャッフル）
+let quizCountSel = '10';                            // 設定画面の出題数セレクトの現在値
+const QUIZ_SESSION_KEY = 'quizSession';   // 旧形式（単一キー）。読み込み時にモード別キーへ自動移行する
+const sessionKeyFor = m => 'quizSession:' + (m === 'fill' ? 'fill' : 'choice');   // N4: 中断セッションはモード（四択/穴埋め）別に保持する
+let legacySessionMigrated = false;
+function migrateLegacyQuizSession(){
+  if (legacySessionMigrated) return; legacySessionMigrated = true;
+  const legacy = store.get(QUIZ_SESSION_KEY, null);
+  if (!legacy) return;
+  const k = sessionKeyFor(legacy.mode);
+  if (!store.get(k, null)) store.set(k, legacy);
+  store.set(QUIZ_SESSION_KEY, null);
+}
 function shuffled(arr){ const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function withShuffledOptions(z){
   if (!optShuffle) return z;
@@ -787,12 +800,21 @@ function startQuiz(){
   else renderQuizSetup();
 }
 /* ----- セッション（設定→実行→結果）。記録は消さず、スタートした回はまっさらな状態で提示する ----- */
-function savedQuizSession(){ return store.get(QUIZ_SESSION_KEY, null); }
+function savedQuizSession(){ migrateLegacyQuizSession(); return store.get(sessionKeyFor(qmode), null); }
 function saveQuizSession(){
   if (quizPhase !== 'run') return;
-  store.set(QUIZ_SESSION_KEY, { mode: qmode, kind: quizKind, queue: quizQueue, results: quizResults, idx: quizIdx, right: quizRight });
+  migrateLegacyQuizSession();
+  store.set(sessionKeyFor(qmode), { mode: qmode, kind: quizKind, queue: quizQueue, results: quizResults, idx: quizIdx, right: quizRight });
 }
-function clearQuizSession(){ store.set(QUIZ_SESSION_KEY, null); }
+function clearQuizSession(){ store.set(sessionKeyFor(qmode), null); }
+function setupPool(){ return qmode === 'fill' ? FILLS : QUIZZES; }
+function targetCount(){ return setupPool().filter(z => quizLevels.includes(z.lv)).length; }
+function updateSetupTarget(){
+  const t = targetCount();
+  const info = $('#qTargetInfo'); if (info) info.textContent = `対象 ${t} 問`;
+  const btn = $('#qStartBtn'); if (btn) btn.disabled = t === 0;
+  $$('#quizArea [data-lv]').forEach(b => { const on = quizLevels.includes(Number(b.dataset.lv)); b.style.background = on ? 'var(--acc)' : ''; b.style.color = on ? '#fff' : ''; });
+}
 function renderQuizSetup(){
   quizPhase = 'setup';
   const isChoice = qmode === 'choice';
@@ -801,15 +823,32 @@ function renderQuizSetup(){
   const resumeHtml = (sv && sv.mode === qmode)
     ? `<div class="explain">中断中のセッションがあります（${sv.results.filter(Boolean).length} / ${sv.queue.length} 問解答済み）。<div class="toolbar" style="margin-top:6px"><button class="primary" data-qact="resume">再開する</button><button data-qact="discard">破棄する</button></div></div>`
     : '';
+  const counts = { 1: 0, 2: 0, 3: 0 };
+  for (const z of setupPool()) if (counts[z.lv] != null) counts[z.lv]++;
+  const lvChip = n => `<button class="chip" data-lv="${n}">Lv${n}（${counts[n]}）</button>`;
+  const ordOpt = (v, label) => `<option value="${v}"${quizOrder === v ? ' selected' : ''}>${label}</option>`;
   $('#quizScore').textContent = '';
   $('#quizArea').innerHTML = `<div class="explain"><b>${isChoice ? '四択' : '穴埋め'}の設定</b>
-    <p>出題数: ${isChoice ? `<select id="qCount"><option value="10">10問</option><option value="20">20問</option><option value="all">全${pool}問</option></select>` : `全${pool}問`}</p>
+    <p>出題数: ${isChoice ? `<select id="qCount"><option value="10"${quizCountSel === '10' ? ' selected' : ''}>10問</option><option value="20"${quizCountSel === '20' ? ' selected' : ''}>20問</option><option value="all"${quizCountSel === 'all' ? ' selected' : ''}>全${pool}問</option></select>` : `全${pool}問`}</p>
     <p><label><input type="checkbox" id="qShuffleTgl" ${qShuffle ? 'checked' : ''}> 問題シャッフル（スタートのたびに並び替えます）</label></p>
+    <p>難易度（複数選択できます）: ${lvChip(1)}${lvChip(2)}${lvChip(3)}</p>
+    <p>出題順: <select id="qOrderSel">${ordOpt('shuffle', 'シャッフル')}${ordOpt('easy', '易しい順')}${ordOpt('hard', '難しい順')}</select> <span class="kv">易しい順／難しい順では、同じ難易度の中はシャッフルされます</span></p>
     <p class="kv">スタートした回は全問題をまっさらな状態で解き直せます（過去の記録は消えません）。間違えた問題は、正解しても復習リストから消えません（消去は学習状況の「データ初期化」からのみ）。</p>
-    <div class="toolbar"><button class="primary" data-qact="start">スタート</button></div></div>
+    <div class="toolbar"><button class="primary" data-qact="start" id="qStartBtn">スタート</button><span class="status" id="qTargetInfo"></span></div></div>
     ${resumeHtml}`;
   const tgl = $('#qShuffleTgl');
   if (tgl) tgl.addEventListener('change', () => { qShuffle = tgl.checked; store.set('qShuffle', qShuffle); });
+  const cnt = $('#qCount');
+  if (cnt) cnt.addEventListener('change', () => { quizCountSel = cnt.value; });
+  const ord = $('#qOrderSel');
+  if (ord) ord.addEventListener('change', () => { quizOrder = ord.value; store.set('qOrder', quizOrder); });
+  $$('#quizArea [data-lv]').forEach(b => b.addEventListener('click', () => {
+    const n = Number(b.dataset.lv);
+    quizLevels = quizLevels.includes(n) ? quizLevels.filter(x => x !== n) : [...quizLevels, n].sort((a, b) => a - b);
+    store.set('qLevels', quizLevels);
+    updateSetupTarget();
+  }));
+  updateSetupTarget();
   pushNav();
 }
 function startSession(kind){
@@ -827,13 +866,21 @@ function startSession(kind){
     if (!marked.length) { $('#quizArea').innerHTML = '<div class="explain">ブックマークした四択・穴埋め問題がまだありません。問題の ☆ から追加できます。</div>'; return; }
     setQmode('choice'); beginSession('bookmark', marked); return;
   }
-  if (qmode === 'fill') { beginSession('fill', [...FILLS]); return; }
-  const sel = $('#qCount'); quizCount = sel ? (sel.value === 'all' ? Infinity : Number(sel.value)) : 10;
-  beginSession('choice', [...QUIZZES], quizCount);
+  if (qmode === 'fill') { beginSession('fill', FILLS.filter(z => quizLevels.includes(z.lv))); return; }
+  quizCount = quizCountSel === 'all' ? Infinity : Number(quizCountSel);
+  beginSession('choice', QUIZZES.filter(z => quizLevels.includes(z.lv)), quizCount);
+}
+function orderedForSession(kind, items){
+  // N3: 通常スタート（四択/穴埋め）の易しい順／難しい順は、難易度グループ順＋同じ難易度の中はシャッフル
+  if ((kind === 'choice' || kind === 'fill') && quizOrder !== 'shuffle') {
+    const lvls = quizOrder === 'easy' ? [1, 2, 3] : [3, 2, 1];
+    return lvls.flatMap(lv => shuffled(items.filter(z => z.lv === lv)));
+  }
+  return qShuffle ? shuffled(items) : [...items];
 }
 function beginSession(kind, items, count = Infinity){
   quizKind = kind; quizPool = items; quizCount = count;
-  const ordered = qShuffle ? shuffled(items) : [...items];
+  const ordered = orderedForSession(kind, items);
   quizQueue = ordered.slice(0, count).map(withShuffledOptions);
   quizResults = new Array(quizQueue.length).fill(null);
   quizIdx = 0; quizRight = 0; resultFilter = 'all'; quizPhase = 'run';
@@ -856,7 +903,7 @@ function renderQuizCurrent(){
   const r = quizResults[quizIdx];
   $('#quizScore').textContent = `問題 ${quizIdx + 1} / ${quizQueue.length} ・ 正解 ${quizRight}`;
   const isFill = z.question == null;
-  $('#quizArea').innerHTML = `<p>${isFill ? '<span class="badge">穴埋め</span>' : `<span class="badge">${esc(z.category)}</span><span class="badge">${esc(z.level)}</span>`} ${bmButton(qkey(z))}</p>
+  $('#quizArea').innerHTML = `<p>${isFill ? '<span class="badge">穴埋め</span>' : `<span class="badge">${esc(z.category)}</span><span class="badge">${esc(z.level)}</span>`}<span class="badge">Lv${z.lv}</span> ${bmButton(qkey(z))}</p>
   ${isFill ? `<p><b>空欄 ___ に入るものを選んでください</b></p><pre class="code">${esc(z.q)}</pre>` : `<p><b>${esc(z.question)}</b></p>${z.code ? `<pre class="code">${esc(z.code)}</pre>` : ''}`}
   <div role="group" aria-label="選択肢">${z.options.map((o, i) => { let cls = 'opt'; if (r) { if (i === z.answer) cls += ' correct'; else if (i === r.pick) cls += ' wrong'; } return `<button class="${cls}" data-opt="${i}"${r ? ' disabled' : ''}><span class="optno">${'ABCD'[i]}</span> ${esc(o)}</button>`; }).join('')}</div><div id="qExplain" aria-live="polite"></div>${sessionBarHtml()}`;
   if (r) showVerdict(z, r);
@@ -1080,7 +1127,7 @@ $('#restoreBtn') && $('#restoreBtn').addEventListener('click', () => {
 $('#exportBtn').addEventListener('click', () => {
   syncCurrent();
   const data = { app: 'python-studio', schema: SCHEMA, exportedAt: new Date().toISOString(), files, currentFile, progress, notebook: nbCells, notebookMeta: nbMeta,
-    settings: { theme: store.get('theme', ''), optShuffle, qShuffle, fontSize: store.get('fontSize', 14) } };
+    settings: { theme: store.get('theme', ''), optShuffle, qShuffle, qLevels: quizLevels, qOrder: quizOrder, fontSize: store.get('fontSize', 14) } };
   downloadBlob('python-studio-backup-' + new Date().toISOString().slice(0, 10) + '.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
 });
 $('#importData').addEventListener('change', async e => {
@@ -1097,7 +1144,7 @@ $('#importData').addEventListener('change', async e => {
     if (nf) { files = nf; currentFile = d.currentFile && nf[d.currentFile] != null ? d.currentFile : Object.keys(files)[0]; }
     if (d.progress) progress = normalizeProgress(d.progress, QUIZZES);
     if (d.notebook) { nbCells = normalizeNotebook(d.notebook); nbMeta = d.notebookMeta || null; }
-    if (d.settings) { if (typeof d.settings.optShuffle === 'boolean') { optShuffle = d.settings.optShuffle; store.set('optShuffle', optShuffle); } if (typeof d.settings.qShuffle === 'boolean') { qShuffle = d.settings.qShuffle; store.set('qShuffle', qShuffle); } if (d.settings.theme) store.set('theme', d.settings.theme); if (d.settings.fontSize) store.set('fontSize', d.settings.fontSize); }
+    if (d.settings) { if (typeof d.settings.optShuffle === 'boolean') { optShuffle = d.settings.optShuffle; store.set('optShuffle', optShuffle); } if (typeof d.settings.qShuffle === 'boolean') { qShuffle = d.settings.qShuffle; store.set('qShuffle', qShuffle); } if (Array.isArray(d.settings.qLevels)) { const lv = d.settings.qLevels.filter(n => [1, 2, 3].includes(n)); quizLevels = lv.length ? lv : [1, 2, 3]; store.set('qLevels', quizLevels); } if (['shuffle', 'easy', 'hard'].includes(d.settings.qOrder)) { quizOrder = d.settings.qOrder; store.set('qOrder', quizOrder); } if (d.settings.theme) store.set('theme', d.settings.theme); if (d.settings.fontSize) store.set('fontSize', d.settings.fontSize); }
     const saved = [saveFiles(), saveProgress(), saveNotebook()].every(Boolean); setEditorValue(displayText(currentFile)); updateReadOnly(); renderTabs(); renderNotebook(); renderProgress(); renderLessonList();
     if (saved) banner('バックアップを読み込みました。', 'ok'); else banner('バックアップを画面には読み込みましたが、端末に保存できませんでした（保存容量不足）。再読み込みすると失われます。', 'error');
   } catch(err){ alert('読み込みに失敗しました: ' + err.message); }
